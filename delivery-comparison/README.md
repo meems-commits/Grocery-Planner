@@ -4,4 +4,4 @@
 
 Tabs: Cart Comparison, Giant Matches, Delivery Scenarios, Giant Receipts, Whole Foods Receipts, Fees & Terms.
 
-Last updated Dec 2, 2026 (Whole Foods receipts 1-4, Giant receipt 11/24).
+Last updated Dec 2, 2026 (Whole Foods receipts 1-5, Giant receipt 11/24; receipt 5 is an unfulfilled order with estimated weights).
