@@ -89,7 +89,9 @@ export function storeOverhead(store, subtotal, mode, isExtraStop, settings = {})
 export function optimizeList({ list, items, stores, prices, mode = 'store', settings = {}, now = Date.now() }) {
   const itemById = Object.fromEntries(items.map((i) => [i.id, i]));
   const active = list.filter((e) => !e.checked && itemById[e.itemId]);
-  const activeStores = stores.filter((s) => s.enabled !== false);
+  const activeStores = stores.filter((s) => s.enabled !== false
+    && !(mode === 'delivery' && s.offersDelivery === false)
+    && !(mode === 'pickup' && s.offersPickup === false));
 
   // cost matrix
   const costs = active.map((e) => {

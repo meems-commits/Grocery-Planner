@@ -105,6 +105,43 @@ export function replaceState(next) {
   });
 }
 
+/**
+ * Add stores, items and prices from another data set without removing anything.
+ * Stores match by id or name, items by name; duplicate observations are skipped. Mutates s.
+ */
+export function mergeData(s, data) {
+  const out = { stores: 0, items: 0, prices: 0 };
+  const storeMap = {};
+  for (const st of data.stores || []) {
+    const ex = s.stores.find((x) => x.id === st.id) || storeByName(s, st.name);
+    if (ex) storeMap[st.id] = ex.id;
+    else { s.stores.push({ ...st }); storeMap[st.id] = st.id; out.stores++; }
+  }
+  const itemMap = {};
+  for (const it of data.items || []) {
+    const ex = s.items.find((x) => norm(x.name) === norm(it.name));
+    if (ex) {
+      itemMap[it.id] = ex.id;
+      for (const k of ['products', 'links', 'sizes', 'match']) if (it[k]) ex[k] = { ...(ex[k] || {}), ...it[k] };
+    } else {
+      const copy = { ...it, category: CATEGORIES.includes(it.category) ? it.category : categorize(it.name, it.category) };
+      s.items.push(copy);
+      itemMap[it.id] = it.id;
+      out.items++;
+    }
+  }
+  for (const p of data.prices || []) {
+    const itemId = itemMap[p.itemId] || p.itemId;
+    const storeId = storeMap[p.storeId] || p.storeId;
+    if (!s.items.some((i) => i.id === itemId) || !s.stores.some((x) => x.id === storeId)) continue;
+    const dup = s.prices.some((q) => q.itemId === itemId && q.storeId === storeId && q.date === p.date && Math.abs(q.price - p.price) < 0.005 && q.qty === p.qty && q.unit === p.unit);
+    if (dup) continue;
+    s.prices.push({ ...p, id: uid(), itemId, storeId });
+    out.prices++;
+  }
+  return out;
+}
+
 // ---- lookups ----
 export const itemById = (id) => state.items.find((i) => i.id === id);
 export const storeById = (id) => state.stores.find((s) => s.id === id);

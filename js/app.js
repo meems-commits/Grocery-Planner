@@ -1,4 +1,4 @@
-import { getState, update, subscribe, replaceState, uid, today, CATEGORIES, categorize, itemById, storeById, searchItems, ensureItem, findItem, storeByName, sampleData } from './store.js';
+import { getState, update, subscribe, replaceState, mergeData, uid, today, CATEGORIES, categorize, itemById, storeById, searchItems, ensureItem, findItem, storeByName, sampleData } from './store.js';
 import { optimizeList, compareItem, bestPriceAt, recipeCoverage, ageDays, isSaleActive, showdown } from './optimize.js';
 import { UNIT_OPTIONS, normUnit, fmtQty, unitPrice } from './units.js';
 import { parseCSV, importPriceRows } from './csv.js';
@@ -809,6 +809,10 @@ function settingsSheet() {
     ${s.stores.map((st) => `<div class="card">
       <div class="row"><input type="color" value="${esc(st.color)}" data-change="storeColor" data-id="${st.id}" style="width:44px;height:44px;border:0;background:none;padding:0"><input type="text" value="${esc(st.name)}" data-change="storeName" data-id="${st.id}" class="grow"></div>
       <label class="check" style="margin:8px 0"><input type="checkbox" ${st.enabled !== false ? 'checked' : ''} data-change="storeEnabled" data-id="${st.id}"> Include when planning</label>
+      <div class="row wrap" style="gap:16px;margin-bottom:8px">
+        <label class="check small"><input type="checkbox" ${st.offersDelivery !== false ? 'checked' : ''} data-change="storeFlag" data-k="offersDelivery" data-id="${st.id}"> Offers delivery</label>
+        <label class="check small"><input type="checkbox" ${st.offersPickup !== false ? 'checked' : ''} data-change="storeFlag" data-k="offersPickup" data-id="${st.id}"> Offers pickup</label>
+      </div>
       <div class="fields-2">
         <label class="field"><span>Delivery fee per order $ (without membership)</span><input type="number" step="0.01" inputmode="decimal" value="${esc(st.deliveryFee)}" data-change="storeNum" data-k="deliveryFee" data-id="${st.id}"></label>
         <label class="field"><span>Free delivery over $</span><input type="number" step="1" inputmode="decimal" value="${esc(st.freeDeliveryOver)}" data-change="storeNum" data-k="freeDeliveryOver" data-id="${st.id}"></label>
@@ -1020,6 +1024,7 @@ const changes = {
   setTip: (el) => update((s) => (s.settings.tip = Number(el.value) || 0)),
   storeName: (el) => update((s) => { const st = s.stores.find((x) => x.id === el.dataset.id); if (st && el.value.trim()) st.name = el.value.trim(); }),
   storeColor: (el) => update((s) => { const st = s.stores.find((x) => x.id === el.dataset.id); if (st) st.color = el.value; }),
+  storeFlag: (el) => update((s) => { const st = s.stores.find((x) => x.id === el.dataset.id); if (st) st[el.dataset.k] = el.checked; }),
   storeMember: (el) => update((s) => { const st = s.stores.find((x) => x.id === el.dataset.id); if (st) st.membership = el.checked; }),
   luPick: (el) => (lookup.results[el.dataset.i].keep = el.checked),
   storeEnabled: (el) => update((s) => { const st = s.stores.find((x) => x.id === el.dataset.id); if (st) st.enabled = el.checked; }),
@@ -1138,19 +1143,32 @@ update((s) => {
 });
 render();
 importFromLink();
+window.addEventListener('hashchange', importFromLink); // link opened while the app is already showing
 
-// A setup link like  …/#import=<deflate-raw + base64url JSON>  carries a backup inside the
-// URL fragment, which browsers never send to the server, so personal data stays out of hosting.
+// Setup links carry data inside the URL fragment, which browsers never send to the server,
+// so personal data stays out of hosting:
+//   …/#import=<deflate-raw + base64url JSON>  replaces everything (first-time setup)
+//   …/#merge=<…>                              adds stores, items and prices to what is already here
 async function importFromLink() {
-  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
+  const m = location.hash.match(/^#(import|merge)=([A-Za-z0-9_-]+)$/);
   if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);
   try {
-    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const b64 = m[2].replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
     const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
     const data = JSON.parse(text);
     if (!Array.isArray(data.items)) throw new Error('bad data');
+    if (m[1] === 'merge') {
+      const newStores = (data.stores || []).map((x) => x.name).join(', ');
+      if (!confirm(`Add ${data.prices.length} prices${newStores ? ` from ${newStores}` : ''} to your data? Nothing you have now is removed.`)) return;
+      let res;
+      update((s) => { res = mergeData(s, data); });
+      tab = 'prices';
+      render();
+      toast(`Added ${res.prices} prices${res.stores ? `, ${res.stores} store` : ''}${res.items ? `, ${res.items} new items` : ''}`);
+      return;
+    }
     const have = getState().items.length;
     if (!confirm(`Load your grocery data (${data.items.length} items, ${data.prices.length} prices)?${have ? ' This replaces what is in the app now.' : ''}`)) return;
     const key = getState().settings.apiKey;
