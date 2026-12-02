@@ -96,6 +96,7 @@ function renderList() {
       <button data-action="mode" data-mode="pickup" class="${mode === 'pickup' ? 'on' : ''}">🚗 Pickup</button>
       <button data-action="mode" data-mode="delivery" class="${mode === 'delivery' ? 'on' : ''}">🚚 Delivery</button>
     </div>
+    ${storePicker()}
     ${itemPicker('list', 'Add to list… (e.g. Cheerios)')}
     ${s.items.some((i) => i.frequency === 'weekly' && !s.list.some((e) => e.itemId === i.id && !e.checked)) ? `<button class="btn sm" style="margin-top:8px" data-action="addStaples">+ Add weekly staples</button>` : ''}`;
 
@@ -206,7 +207,7 @@ function entrySheet(id) {
 
 function compareBlock(it) {
   const s = getState();
-  const rows = compareItem(it, s.stores, s.prices);
+  const rows = compareItem(it, enabledStores(), s.prices);
   if (!rows.length) return `<div class="card"><p class="muted" style="margin:0">No prices yet.</p><button class="btn sm" style="margin-top:8px" data-action="addPrice" data-item="${it.id}">Add a price</button></div>`;
   const missing = s.stores.filter((st) => st.enabled !== false && !rows.find((r) => r.store.id === st.id));
   return `<div class="card"><h3>Price per ${esc(it.unit)}</h3>
@@ -222,6 +223,17 @@ function compareBlock(it) {
     ${it.notes ? `<details style="margin-top:8px"><summary class="small">Notes</summary><p class="small muted" style="white-space:pre-wrap">${esc(it.notes)}</p></details>` : ''}
   </div>`;
 }
+
+// Tap-to-toggle store selector. Uses each store's "Include when planning" setting,
+// so the choice carries across the list, showdown, price comparisons and deal search.
+function storePicker() {
+  const s = getState();
+  return `<div class="store-pick"><span class="small muted">Comparing</span>${s.stores.map((st) => {
+    const on = st.enabled !== false;
+    return `<button class="store-chip ${on ? 'on' : ''}" style="--c:${esc(st.color || '#888')}" data-action="toggleStore" data-id="${st.id}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(st.name)}</button>`;
+  }).join('')}</div>`;
+}
+const enabledStores = () => getState().stores.filter((st) => st.enabled !== false);
 
 // ------------------------------------------------------------------ PRICES
 function renderShowdown() {
@@ -399,9 +411,9 @@ let showdownCat = '';
 function renderPrices() {
   const s = getState();
   const seg = `<div class="seg"><button data-action="ptab" data-k="showdown" class="${priceTab === 'showdown' ? 'on' : ''}">Store showdown</button><button data-action="ptab" data-k="all" class="${priceTab === 'all' ? 'on' : ''}">All items</button></div>`;
-  if (priceTab === 'showdown' && s.items.length) return seg + renderShowdown();
+  if (priceTab === 'showdown' && s.items.length) return seg + storePicker() + renderShowdown();
   const items = searchItems(priceQuery);
-  let html = seg + `<input type="search" placeholder="Search items…" value="${esc(priceQuery)}" data-input="priceQuery" style="margin-bottom:10px">
+  let html = seg + storePicker() + `<input type="search" placeholder="Search items…" value="${esc(priceQuery)}" data-input="priceQuery" style="margin-bottom:10px">
     <div class="btn-row" style="margin-bottom:12px"><button class="btn sm" data-action="addPrice">+ Add price</button><button class="btn sm" data-action="importCsv">Import from spreadsheet</button></div>`;
   if (!s.items.length) {
     return html + `<div class="empty"><p>No prices yet. Scan a receipt, add prices by hand, or import your Excel sheet (save it as CSV).</p><button class="btn" data-action="sample">Load sample data</button></div>`;
@@ -411,7 +423,7 @@ function renderPrices() {
   for (const cat of CATEGORIES.filter((c) => byCat[c]).concat(Object.keys(byCat).filter((c) => !CATEGORIES.includes(c)))) {
     html += `<div class="section-title">${esc(cat)}</div><div class="card"><ul class="list">`;
     for (const it of byCat[cat]) {
-      const rows = compareItem(it, s.stores, s.prices);
+      const rows = compareItem(it, enabledStores(), s.prices);
       const w = rows[0];
       const diff = rows.length > 1 ? Math.round((1 - rows[0].best.perUnit / rows[1].best.perUnit) * 100) : null;
       html += `<li><button class="tap" data-action="itemDetail" data-item="${it.id}">
@@ -647,7 +659,7 @@ function dealCard(d) {
   const it = d.itemId ? itemById(d.itemId) : null;
   let cmp = '';
   if (it) {
-    const rows = compareItem(it, s.stores, s.prices.filter((p) => p.dealId !== d.id));
+    const rows = compareItem(it, enabledStores(), s.prices.filter((p) => p.dealId !== d.id));
     const dealPU = unitPrice(d.sale_price, d.size_qty, d.size_unit, it.unit);
     const best = rows[0];
     if (best && dealPU != null) {
@@ -808,7 +820,7 @@ function settingsSheet() {
     <div class="section-title">Stores</div>
     ${s.stores.map((st) => `<div class="card">
       <div class="row"><input type="color" value="${esc(st.color)}" data-change="storeColor" data-id="${st.id}" style="width:44px;height:44px;border:0;background:none;padding:0"><input type="text" value="${esc(st.name)}" data-change="storeName" data-id="${st.id}" class="grow"></div>
-      <label class="check" style="margin:8px 0"><input type="checkbox" ${st.enabled !== false ? 'checked' : ''} data-change="storeEnabled" data-id="${st.id}"> Include when planning</label>
+      <label class="check" style="margin:8px 0"><input type="checkbox" ${st.enabled !== false ? 'checked' : ''} data-change="storeEnabled" data-id="${st.id}"> Include in comparisons</label>
       <div class="row wrap" style="gap:16px;margin-bottom:8px">
         <label class="check small"><input type="checkbox" ${st.offersDelivery !== false ? 'checked' : ''} data-change="storeFlag" data-k="offersDelivery" data-id="${st.id}"> Offers delivery</label>
         <label class="check small"><input type="checkbox" ${st.offersPickup !== false ? 'checked' : ''} data-change="storeFlag" data-k="offersPickup" data-id="${st.id}"> Offers pickup</label>
@@ -860,6 +872,12 @@ function doCsvImport(text) {
 // ------------------------------------------------------------------ events
 const actions = {
   mode: (d) => update((s) => (s.settings.mode = d.mode)),
+  toggleStore: (d) => {
+    const st = getState().stores.find((x) => x.id === d.id);
+    if (!st) return;
+    if (st.enabled !== false && enabledStores().length === 1) return toast('Keep at least one store selected');
+    update((s) => { const x = s.stores.find((y) => y.id === d.id); x.enabled = x.enabled === false; });
+  },
   ptab: (d) => { priceTab = d.k; render(); },
   sdf: (d) => { showdownFilter = d.k; render(); },
   sdcat: (d) => { showdownCat = d.k; render(); },
