@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version shows on the next open;
 // the cached copy is used only when the phone is offline.
-const CACHE = 'gp-v9';
+const CACHE = 'gp-v10';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/store.js', 'js/optimize.js', 'js/units.js', 'js/csv.js', 'js/ai.js', 'vendor/anthropic-sdk.js',

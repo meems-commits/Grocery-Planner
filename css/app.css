@@ -106,6 +106,7 @@ label.field > span { display: block; font-size: 13px; color: var(--muted); margi
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.4); }
 .sheet-panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto; background: var(--bg); border-radius: 18px 18px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
 .sheet-handle { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 12px; }
+.sheet-close { position: sticky; top: 0; float: right; z-index: 2; width: 44px; height: 44px; margin: -4px -6px 0 8px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: inherit; font-size: 28px; line-height: 1; cursor: pointer; }
 .sheet h2 { margin: 0 0 12px; font-size: 20px; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 30; font-weight: 600; max-width: 90vw; }
