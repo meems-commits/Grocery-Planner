@@ -1,6 +1,6 @@
 import { getState, update, subscribe, replaceState, mergeData, uid, today, CATEGORIES, categorize, itemById, storeById, searchItems, ensureItem, findItem, storeByName, sampleData } from './store.js';
 import { optimizeList, compareItem, bestPriceAt, recipeCoverage, ageDays, isSaleActive, showdown } from './optimize.js';
-import { UNIT_OPTIONS, normUnit, fmtQty, unitPrice } from './units.js';
+import { UNIT_OPTIONS, normUnit, fmtQty, unitPrice, convert } from './units.js';
 import { parseCSV, importPriceRows } from './csv.js';
 
 // ai.js pulls in the SDK bundle; load it only when an AI feature is used.
@@ -248,8 +248,8 @@ function renderShowdown() {
     const cheaper = p.ta <= p.tb ? p.a : p.b;
     const pricier = cheaper === p.a ? p.b : p.a;
     const lo = Math.min(p.ta, p.tb), hi = Math.max(p.ta, p.tb);
-    html += `<div class="card">
-      <div class="row between"><div class="store-head">${storeDot(p.a)} ${esc(p.a.name)} <span class="muted small">vs</span> ${storeDot(p.b)} ${esc(p.b.name)}</div><span class="small muted">${p.n} item${p.n === 1 ? '' : 's'}</span></div>
+    html += `<div class="card pair-card" role="button" tabindex="0" data-action="pairDetail" data-a="${p.a.id}" data-b="${p.b.id}">
+      <div class="row between"><div class="store-head">${storeDot(p.a)} ${esc(p.a.name)} <span class="muted small">vs</span> ${storeDot(p.b)} ${esc(p.b.name)}</div><span class="small muted">${p.n} item${p.n === 1 ? '' : 's'} ›</span></div>
       <div class="vs-bar"><div style="flex:${p.aw || 0.001};background:${esc(p.a.color)}"></div><div style="flex:${Math.max(p.n - p.aw - p.bw, 0) || 0.001};background:var(--line)"></div><div style="flex:${p.bw || 0.001};background:${esc(p.b.color)}"></div></div>
       <div class="row between small"><span>${esc(p.a.name)} cheaper on <strong>${p.aw}</strong></span><span><strong>${p.bw}</strong> at ${esc(p.b.name)}</span></div>
       ${hi - lo > 0.005 ? `<div class="savings">Same items cost ${money(lo)} at ${esc(cheaper.name)} vs ${money(hi)} at ${esc(pricier.name)}: <strong>${pct((hi - lo) / hi)} less</strong></div>` : ''}
@@ -285,6 +285,40 @@ function renderShowdown() {
   }
   html += `</div><p class="small muted">≈ = substitute or close match, not identical. Prices are per unit so different sizes compare fairly.</p>`;
   return html;
+}
+
+// Tap a store-vs-store card to see exactly which items are being compared.
+function pairDetailSheet(aId, bId) {
+  sheet(() => {
+    const st = getState();
+    const a = st.stores.find((x) => x.id === aId), b = st.stores.find((x) => x.id === bId);
+    if (!a || !b) return '<h2>Not found</h2>';
+    const sd = showdown(st.items, [a, b], st.prices);
+    const rows = sd.rows.filter((r) => r.byStore[a.id] && r.byStore[b.id]);
+    const total = (id) => rows.reduce((t, r) => t + r.byStore[id].perUnit * (convertQty(r, id)), 0);
+    const ta = total(a.id), tb = total(b.id);
+    const pct = (x) => `${Math.round(Math.abs(x) * 100)}%`;
+    rows.sort((x, y) => Math.abs((y.pctSaved || 0)) - Math.abs((x.pctSaved || 0)) || x.item.name.localeCompare(y.item.name));
+    let html = `<h2>${storeDot(a)} ${esc(a.name)} <span class="muted small">vs</span> ${storeDot(b)} ${esc(b.name)}</h2>
+      <p class="small muted">${rows.length} item${rows.length === 1 ? '' : 's'} priced at both stores. Tap one for its full price history.</p>`;
+    if (!rows.length) return html + '<div class="empty">No items are priced at both stores.</div>';
+    html += `<div class="card sd-table">`;
+    for (const r of rows) {
+      const pa = r.byStore[a.id], pb = r.byStore[b.id];
+      const diff = Math.abs(pa.perUnit - pb.perUnit) < 1e-9 ? null : (pa.perUnit < pb.perUnit ? a : b);
+      const cell = (store, x) => `<div class="${diff && diff.id === store.id ? 'sd-win' : ''}"><div class="small muted">${esc(store.name)}</div>${perUnit(x.perUnit, r.item.unit)}${x.onSale ? ' <span class="pill sale">sale</span>' : ''}${r.item.match?.[store.id] && r.item.match[store.id] !== 'Exact' ? ' <span class="pill warn">≈</span>' : ''}<div class="small muted">${x.qty ? `${esc(String(x.qty))} ${esc(x.unit || '')} for ${money(x.price)}` : ''}</div></div>`;
+      html += `<button class="sd-row" data-action="itemDetail" data-item="${r.item.id}">
+        <div class="row between"><span class="ellipsis grow">${esc(r.item.name)}</span>${diff ? `<span class="pill good">${pct(1 - Math.min(pa.perUnit, pb.perUnit) / Math.max(pa.perUnit, pb.perUnit))} less at ${esc(diff.name)}</span>` : '<span class="pill">same</span>'}</div>
+        <div class="sd-prices" style="grid-template-columns:1fr 1fr">${cell(a, pa)}${cell(b, pb)}</div>
+      </button>`;
+    }
+    html += `</div><p class="small muted">≈ = substitute or close match, not identical. Prices are per unit so different sizes compare fairly. Totals: ${esc(a.name)} ${money(ta)} vs ${esc(b.name)} ${money(tb)} (the same figures as the card).</p>`;
+    return html;
+  });
+}
+function convertQty(r, id) {
+  const p = r.byStore[id];
+  return convert(p.qty || 1, p.unit, r.item.unit) || 1;
 }
 
 function fillGapsSheet(onlyItemId) {
@@ -878,6 +912,7 @@ const actions = {
     if (st.enabled !== false && enabledStores().length === 1) return toast('Keep at least one store selected');
     update((s) => { const x = s.stores.find((y) => y.id === d.id); x.enabled = x.enabled === false; });
   },
+  pairDetail: (d) => pairDetailSheet(d.a, d.b),
   ptab: (d) => { priceTab = d.k; render(); },
   sdf: (d) => { showdownFilter = d.k; render(); },
   sdcat: (d) => { showdownCat = d.k; render(); },
